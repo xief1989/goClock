@@ -10,6 +10,7 @@ import (
 	"github.com/lxn/walk"
 	dcl "github.com/lxn/walk/declarative"
 
+	"goclock/internal/capture"
 	"goclock/internal/hotkey"
 	"goclock/internal/httpx"
 	"goclock/internal/ocr"
@@ -20,10 +21,11 @@ import (
 // shotHelpText 是「截图设置」页底部的操作说明。
 const shotHelpText = "截图：按热键或点托盘菜单「截图」。鼠标移到窗口上会自动识别，单击即选中；也可以直接拖出选区。\r\n" +
 	"选区：拖动边框或手柄调整大小，方向键微调 1 像素，按住 Shift 每次 10 像素。\r\n" +
-	"标注：矩形、椭圆、箭头、画笔、马赛克 / 模糊（可涂抹也可框选）、文字；Ctrl+Z 撤销。\r\n" +
+	"标注：矩形、椭圆、箭头、画笔、马赛克 / 模糊（可涂抹也可框选）、文字、序号（点一下放一个 ①②③）；Ctrl+Z 撤销。\r\n" +
 	"完成：双击选区或按 Enter 复制到剪贴板；Ctrl+S 另存为；Esc 退出；右键先取消选区，再按一次退出。\r\n" +
 	"识别文字 / 翻译：工具栏上的「文」「译」按钮。「文」打开提取文字窗口，在图上拖动选择文字（双击选一段、Ctrl+A 全选），复制或翻译选中部分；「译」直接翻译全部文字。识别在本机完成，默认用高精度引擎（首次使用自动下载模型，下载不了时改用系统 OCR）；翻译会把文字发给 Google。\r\n" +
-	"录屏：框好区域后点工具栏上的录屏按钮，录成 MP4（无声音），控制条上可暂停、完成或放弃。\r\n" +
+	"识别二维码 / 条码：工具栏上的「码」，结果可以复制，是网址的话可以直接打开。\r\n" +
+	"录屏：框好区域后点工具栏上的录屏按钮录成 MP4（无声音），点「GIF」录成 GIF 动图（录完自动复制，可直接粘贴发送）；控制条上可暂停、完成或放弃。\r\n" +
 	"取色：放大镜显示时按 C，复制光标处的颜色值（#RRGGBB）。\r\n" +
 	"钉图：截图置顶显示在桌面上，拖动移动、滚轮缩放、双击关闭，右键有更多操作。\r\n" +
 	"长截图：选好区域后点工具栏上的「长截图」，在框内滚动鼠标滚轮即可自动拼接；也可以点「自动滚动」让程序代劳。"
@@ -93,6 +95,12 @@ func (a *App) shotSettingsPage() dcl.TabPage {
 				Text:             "完成截图（复制到剪贴板）时，同时保存一份 PNG 到保存目录",
 				Checked:          a.settings.AutoSave,
 				OnCheckedChanged: a.autoSaveChanged,
+			}),
+			leftRow(dcl.CheckBox{
+				AssignTo:         &a.historyCheck,
+				Text:             fmt.Sprintf("保留最近 %d 张截图历史（只存在本机，托盘菜单「截图历史」里找回）", capture.HistoryKeep),
+				Checked:          !a.settings.ShotHistoryOff,
+				OnCheckedChanged: a.historyChanged,
 			}),
 			formRow("录屏", dcl.Composite{
 				Layout: dcl.HBox{MarginsZero: true, Spacing: 8},

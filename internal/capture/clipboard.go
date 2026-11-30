@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -45,6 +46,47 @@ func CopyImage(owner win.HWND, img *image.RGBA) error {
 		if format, _, _ := procRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(name))); format != 0 {
 			// PNG 只是锦上添花，写不进去也不影响 CF_DIB 的粘贴。
 			_ = setClipboardBytes(uint32(format), pngBuf.Bytes())
+		}
+	}
+	return nil
+}
+
+// cfHDROP 是「文件列表」剪贴板格式，资源管理器里复制文件用的就是它。
+const cfHDROP = 15
+
+// dropFilesSize 是 DROPFILES 结构的大小：文件列表偏移、坐标（两个 LONG）、fNC、fWide，共 5 个 32 位整数。
+const dropFilesSize = 20
+
+// CopyFile 把文件以「复制文件」的形式放进剪贴板，效果同在资源管理器里对文件按 Ctrl+C：
+// 粘贴到聊天窗口、网页或文件夹里时，传过去的是文件本身。GIF 动图只能这样复制，复制成图片就不会动了。
+func CopyFile(owner win.HWND, path string) error {
+	name, err := syscall.UTF16FromString(path)
+	if err != nil {
+		return err
+	}
+	// DROPFILES 后面紧跟以两个空字符结尾的 UTF-16 文件名列表。
+	data := make([]byte, dropFilesSize, dropFilesSize+len(name)*2+2)
+	binary.LittleEndian.PutUint32(data[0:], dropFilesSize)
+	binary.LittleEndian.PutUint32(data[16:], 1) // fWide：文件名是 UTF-16
+	for _, c := range name {
+		data = binary.LittleEndian.AppendUint16(data, c)
+	}
+	data = append(data, 0, 0)
+
+	if err := openClipboard(owner); err != nil {
+		return err
+	}
+	defer win.CloseClipboard()
+	if !win.EmptyClipboard() {
+		return errors.New("清空剪贴板失败")
+	}
+	if err := setClipboardBytes(cfHDROP, data); err != nil {
+		return err
+	}
+	// 告诉资源管理器这是「复制」而不是「剪切」，粘贴时不会把原文件挪走。
+	if name, err := syscall.UTF16PtrFromString("Preferred DropEffect"); err == nil {
+		if format, _, _ := procRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(name))); format != 0 {
+			_ = setClipboardBytes(uint32(format), binary.LittleEndian.AppendUint32(nil, 1))
 		}
 	}
 	return nil

@@ -423,7 +423,7 @@ func (t *toast) measureBodyOn(canvas *walk.Canvas) int {
 
 	need := lineHeight
 	bounds := walk.Rectangle{Width: toastContentWidth, Height: lineHeight * 20}
-	if r, _, err := canvas.MeasureText(t.message, res.bodyFont, bounds, walk.TextWordbreak); err == nil && r.Height > 0 {
+	if r, _, err := canvas.MeasureText(t.message, res.bodyFont, bounds, walk.TextWordbreak|walk.TextNoPrefix); err == nil && r.Height > 0 {
 		need = r.Height
 	}
 
@@ -469,7 +469,7 @@ func (t *toast) paint(canvas *walk.Canvas, _ walk.Rectangle) error {
 		Height: toastTitleHeight,
 	}
 	if err := canvas.DrawText(t.title, res.titleFont, colorTitle, titleRect,
-		walk.TextSingleLine|walk.TextVCenter|walk.TextEndEllipsis); err != nil {
+		walk.TextSingleLine|walk.TextVCenter|walk.TextEndEllipsis|walk.TextNoPrefix); err != nil {
 		return err
 	}
 
@@ -484,7 +484,7 @@ func (t *toast) paint(canvas *walk.Canvas, _ walk.Rectangle) error {
 			Width: toastContentWidth, Height: t.bodyHeight,
 		}
 		if err := canvas.DrawText(t.message, res.bodyFont, colorBody, bodyRect,
-			walk.TextWordbreak|walk.TextTop|walk.TextEndEllipsis); err != nil {
+			walk.TextWordbreak|walk.TextTop|walk.TextEndEllipsis|walk.TextNoPrefix); err != nil {
 			return err
 		}
 	}

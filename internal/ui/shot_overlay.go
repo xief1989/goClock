@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -25,6 +26,8 @@ const (
 	shotOCR
 	shotTranslate
 	shotRecord
+	shotQR
+	shotRecordGIF
 )
 
 // shotResult 是截图遮罩交还给调用方的结果。
@@ -332,6 +335,10 @@ func (o *shotOverlay) onLButtonDown(p image.Point) {
 	case o.tool != toolNone && p.In(o.sel):
 		o.cur = &annotation{tool: o.tool, color: shotColors[o.color], level: o.level, pts: []image.Point{p},
 			area: o.tool == toolMosaic && o.mosaicShape == 1, blur: o.tool == toolMosaic && o.mosaicStyle == 1}
+		if o.tool == toolNumber {
+			// 编号按已有的序号数往后排；撤销掉一个，下一个自然补上这个号。
+			o.cur.text = strconv.Itoa(o.countNumbers() + 1)
+		}
 		start(dragDraw)
 	case o.tool == toolNone:
 		if e := o.handleAt(p); e >= 0 {
@@ -563,8 +570,12 @@ func (o *shotOverlay) pressButton(b shotButton) {
 		o.finish(shotResult{action: shotOCR})
 	case btnTranslate:
 		o.finish(shotResult{action: shotTranslate})
+	case btnQR:
+		o.finish(shotResult{action: shotQR})
 	case btnRecord:
 		o.finish(shotResult{action: shotRecord})
+	case btnGIF:
+		o.finish(shotResult{action: shotRecordGIF})
 	case btnLong:
 		o.finish(shotResult{action: shotLong})
 	case btnPin:
@@ -591,9 +602,23 @@ func (o *shotOverlay) extendAnnotation(p image.Point) {
 		if last := o.cur.pts[len(o.cur.pts)-1]; last != p {
 			o.cur.pts = append(o.cur.pts, p)
 		}
+	case o.cur.tool == toolNumber:
+		// 按住拖动可以挪动序号的位置。
+		o.cur.pts = []image.Point{p}
 	default:
 		o.cur.pts = []image.Point{o.cur.pts[0], p}
 	}
+}
+
+// countNumbers 返回已经放下的序号个数。
+func (o *shotOverlay) countNumbers() int {
+	n := 0
+	for _, a := range o.annots {
+		if a.tool == toolNumber {
+			n++
+		}
+	}
+	return n
 }
 
 // undo 撤销最近一个标注；正在输入文字时先取消输入。
@@ -723,14 +748,14 @@ func (o *shotOverlay) finish(res shotResult) {
 			break
 		}
 		res.img, res.err = o.renderResult()
-	case shotOCR, shotTranslate:
-		// 识别文字用不带标注的原图，画上去的框、箭头只会干扰识别。
+	case shotOCR, shotTranslate, shotQR:
+		// 识别文字、二维码用不带标注的原图，画上去的框、箭头只会干扰识别。
 		if !o.hasSel {
 			res.action = shotCancel
 			break
 		}
 		res.img = o.screen.bmp.RGBA(o.sel)
-	case shotLong, shotRecord:
+	case shotLong, shotRecord, shotRecordGIF:
 		if !o.hasSel {
 			res.action = shotCancel
 		}

@@ -27,6 +27,8 @@ type Settings struct {
 	SaveDir string `json:"saveDir"`
 	// AutoSave 表示完成截图（复制到剪贴板）时，同时保存一份 PNG 到保存目录。
 	AutoSave bool `json:"autoSave"`
+	// ShotHistoryOff 表示不保留截图历史；默认在本地数据目录里保留最近 50 张。
+	ShotHistoryOff bool `json:"shotHistoryOff"`
 
 	// RecordFPS 是录屏帧率，0 表示默认的 30。
 	RecordFPS int `json:"recordFps"`

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"os/exec"
@@ -55,6 +56,10 @@ func (a *App) onShotDone(res shotResult) {
 		return
 	}
 	switch res.action {
+	case shotCopy, shotSave, shotPin, shotOCR, shotTranslate, shotQR:
+		a.recordHistory(res.img)
+	}
+	switch res.action {
 	case shotCopy:
 		a.copyImage(res.img, a.settings.AutoSave)
 	case shotSave:
@@ -67,8 +72,12 @@ func (a *App) onShotDone(res shotResult) {
 		a.openTextPicker(res.img, res.rect.Min)
 	case shotTranslate:
 		a.openTextWindow(textJob{img: res.img, translate: true})
+	case shotQR:
+		a.decodeCodes(res.img)
 	case shotRecord:
-		a.startRecording(res.rect)
+		a.startRecording(res.rect, false)
+	case shotRecordGIF:
+		a.startRecording(res.rect, true)
 	case shotColor:
 		if err := walk.Clipboard().SetText(res.text); err != nil {
 			errorBox(a.mw, "复制颜色值失败："+err.Error())
@@ -165,6 +174,7 @@ func (a *App) startLongShot(rect image.Rectangle) {
 
 // showLongResult 打开长图预览窗。
 func (a *App) showLongResult(img *image.RGBA, rect image.Rectangle) {
+	a.recordHistory(img)
 	v, err := newLongViewer(img, rect.Min, viewerActions{
 		copy:      func(img *image.RGBA) { a.copyImage(img, a.settings.AutoSave) },
 		save:      a.saveImageAs,
@@ -212,14 +222,19 @@ func (a *App) closeShots() {
 	}
 }
 
-// startRecording 开始录制屏幕区域 rect（屏幕坐标），文件保存到截图目录。
-func (a *App) startRecording(rect image.Rectangle) {
-	path := filepath.Join(a.saveDir(), capture.FileNameExt(time.Now(), ".mp4"))
+// startRecording 开始录制屏幕区域 rect（屏幕坐标），文件保存到截图目录；gif 为 true 时录成 GIF 动图，否则录 MP4。
+func (a *App) startRecording(rect image.Rectangle, gif bool) {
+	ext := ".mp4"
+	if gif {
+		ext = ".gif"
+	}
+	path := filepath.Join(a.saveDir(), capture.FileNameExt(time.Now(), ext))
 	s, err := newRecordSession(record.Options{
 		Rect:   rect,
 		FPS:    a.settings.EffectiveRecordFPS(),
 		Cursor: !a.settings.RecordHideCursor,
 		Path:   path,
+		GIF:    gif,
 	}, a.mw, a.onRecordEnd)
 	if err != nil {
 		errorBox(a.mw, "无法开始录屏："+err.Error())
@@ -239,6 +254,7 @@ func (a *App) stopRecording() {
 }
 
 // onRecordEnd 在录屏结束、文件写完之后调用：保存成功时弹托盘提示，点提示可在资源管理器里找到视频。
+// GIF 还会以文件形式复制到剪贴板，在聊天窗口、工单里直接粘贴就能发出去。
 func (a *App) onRecordEnd(path string, saved bool, err error) {
 	a.recording = nil
 	if a.stopRecordAction != nil {
@@ -247,9 +263,27 @@ func (a *App) onRecordEnd(path string, saved bool, err error) {
 	switch {
 	case err != nil:
 		errorBox(a.mw, "录屏保存失败："+err.Error())
+	case saved && strings.EqualFold(filepath.Ext(path), ".gif"):
+		size := ""
+		if info, err := os.Stat(path); err == nil {
+			size = "（" + humanSize(info.Size()) + "）"
+		}
+		if err := capture.CopyFile(a.mw.Handle(), path); err != nil {
+			a.showBalloon("GIF 已保存"+size, filepath.Base(path)+"\r\n复制到剪贴板失败："+err.Error()+"\r\n点这里打开所在文件夹。", path)
+			return
+		}
+		a.showBalloon("GIF 已保存并复制"+size, "可以直接粘贴到聊天窗口或工单里。\r\n点这里打开所在文件夹。", path)
 	case saved:
 		a.showBalloon("录屏已保存", filepath.Base(path)+"\r\n点这里打开所在文件夹。", path)
 	}
+}
+
+// humanSize 把字节数写成 KB / MB。
+func humanSize(n int64) string {
+	if n < 1024*1024 {
+		return fmt.Sprintf("%d KB", (n+1023)/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
 }
 
 // showBalloon 在托盘弹出一条提示；target 不为空时，点击提示会在资源管理器中选中这个文件。
@@ -266,9 +300,14 @@ func (a *App) onBalloonClicked() {
 	if a.balloonTarget == "" {
 		return
 	}
+	selectInExplorer(a.balloonTarget)
+}
+
+// selectInExplorer 打开资源管理器并选中 path 指向的文件。
+func selectInExplorer(path string) {
 	// explorer 的 /select 参数要求逗号紧跟着带引号的完整路径。
 	cmd := exec.Command("explorer.exe")
-	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + a.balloonTarget + `"`}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
 	_ = cmd.Start()
 }
 

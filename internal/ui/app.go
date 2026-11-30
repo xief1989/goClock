@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -56,6 +57,13 @@ type App struct {
 	viewers     map[*longViewer]struct{}
 	textWindows map[*textWindow]struct{}
 	pickers     map[*pickerWindow]struct{}
+	// tabs 是主窗口的页签；下面几个是各个工具页签的控件与状态，在 buildWindow 里创建。
+	tabs      *walk.TabWidget
+	cdPage    *countdownPage
+	histPage  *historyPage
+	clipPage  *clipDecodePage
+	qrPage    *qrPage
+	portsPage *portsPage
 	// balloonTarget 是最近一条托盘提示对应的文件，点击提示时在资源管理器里选中它。
 	balloonTarget string
 	// ocr 管理高精度识别引擎的下载、加载与释放。
@@ -67,6 +75,7 @@ type App struct {
 	hotkeyStatus     *walk.Label
 	saveDirEdit      *walk.LineEdit
 	autoSaveCheck    *walk.CheckBox
+	historyCheck     *walk.CheckBox
 	fpsCombo         *walk.ComboBox
 	cursorCheck      *walk.CheckBox
 	targetCombo      *walk.ComboBox
@@ -75,6 +84,13 @@ type App struct {
 	proxyEdit        *walk.LineEdit
 	ocrCombo         *walk.ComboBox
 	ocrStatus        *walk.Label
+
+	// countdowns 是进行中的倒计时；countdownMenu 是托盘里的倒计时子菜单，countdownItems 是其中列出倒计时的那几项；
+	// countdownTimer 负责到点检查。都只在界面线程上使用。
+	countdowns     countdownList
+	countdownMenu  *walk.Menu
+	countdownItems []*walk.Action
+	countdownTimer *time.Timer
 
 	// quitting 用于区分「用户关闭窗口」与「真正退出程序」。
 	// 后台协程会读它，所以用原子变量。
@@ -119,6 +135,11 @@ func NewApp() (*App, error) {
 	}
 	a.ocr.onDownloaded = func() { safeSynchronize(a.mw, a.refreshOCRStatus) }
 	a.toasts.onClosed = a.onToastClosed
+	a.cdPage = &countdownPage{app: a, model: &countdownModel{list: &a.countdowns}}
+	a.histPage = &historyPage{app: a, model: &historyModel{}}
+	a.clipPage = &clipDecodePage{}
+	a.qrPage = &qrPage{app: a, addrs: lanAddrs()}
+	a.portsPage = &portsPage{app: a, model: &portModel{}}
 	a.model = &alarmModel{
 		items:    list,
 		nextAt:   a.nextAt,
@@ -180,11 +201,13 @@ func (a *App) buildWindow() error {
 		Title:    appName,
 		Icon:     iconProperty(),
 		Font:     dcl.Font{Family: uiFontFamily, PointSize: 9},
-		MinSize:  dcl.Size{Width: 720, Height: 420},
-		Size:     dcl.Size{Width: 900, Height: 580},
+		MinSize:  dcl.Size{Width: 760, Height: 480},
+		Size:     dcl.Size{Width: 960, Height: 640},
 		Layout:   dcl.VBox{Margins: dcl.Margins{Left: 10, Top: 10, Right: 10, Bottom: 8}, Spacing: 8},
 		Children: []dcl.Widget{
 			dcl.TabWidget{
+				AssignTo:              &a.tabs,
+				OnCurrentIndexChanged: a.onTabChanged,
 				Pages: []dcl.TabPage{
 					{
 						Title:  "闹钟",
@@ -261,6 +284,11 @@ func (a *App) buildWindow() error {
 							},
 						},
 					},
+					a.countdownTabPage(),
+					a.historyTabPage(),
+					a.clipTabPage(),
+					a.qrTabPage(),
+					a.portsTabPage(),
 					a.shotSettingsPage(),
 				},
 			},
@@ -305,7 +333,7 @@ func (a *App) buildTray() error {
 	})
 
 	openAction := walk.NewAction()
-	openAction.SetText("打开闹钟管理")
+	openAction.SetText("打开主窗口")
 	openAction.Triggered().Attach(a.showManager)
 	if err := ni.ContextMenu().Actions().Add(openAction); err != nil {
 		return err
@@ -318,6 +346,14 @@ func (a *App) buildTray() error {
 		return err
 	}
 
+	countdownAction, err := a.buildCountdownMenu()
+	if err != nil {
+		return fmt.Errorf("创建倒计时菜单失败：%w", err)
+	}
+	if err := ni.ContextMenu().Actions().Add(countdownAction); err != nil {
+		return err
+	}
+
 	// 菜单文字里的热键由 refreshHotkeyUI 补上。
 	a.shotAction = walk.NewAction()
 	a.shotAction.SetText("截图")
@@ -326,10 +362,39 @@ func (a *App) buildTray() error {
 		return err
 	}
 
+	historyAction, err := a.buildHistoryMenu()
+	if err != nil {
+		return fmt.Errorf("创建截图历史菜单失败：%w", err)
+	}
+	if err := ni.ContextMenu().Actions().Add(historyAction); err != nil {
+		return err
+	}
+
 	translateAction := walk.NewAction()
 	translateAction.SetText("文本翻译")
 	translateAction.Triggered().Attach(a.openTranslateFromTray)
 	if err := ni.ContextMenu().Actions().Add(translateAction); err != nil {
+		return err
+	}
+
+	clipAction := walk.NewAction()
+	clipAction.SetText("剪贴板解析")
+	clipAction.Triggered().Attach(a.openClipDecode)
+	if err := ni.ContextMenu().Actions().Add(clipAction); err != nil {
+		return err
+	}
+
+	qrAction := walk.NewAction()
+	qrAction.SetText("生成二维码")
+	qrAction.Triggered().Attach(a.openQRCodeFromTray)
+	if err := ni.ContextMenu().Actions().Add(qrAction); err != nil {
+		return err
+	}
+
+	portsAction := walk.NewAction()
+	portsAction.SetText("端口占用")
+	portsAction.Triggered().Attach(func() { a.showTab(tabPorts) })
+	if err := ni.ContextMenu().Actions().Add(portsAction); err != nil {
 		return err
 	}
 
@@ -364,7 +429,7 @@ func (a *App) buildTray() error {
 
 	quitAction := walk.NewAction()
 	quitAction.SetText("退出")
-	quitAction.Triggered().Attach(a.quit)
+	quitAction.Triggered().Attach(a.quitFromTray)
 	if err := ni.ContextMenu().Actions().Add(quitAction); err != nil {
 		return err
 	}
@@ -372,7 +437,18 @@ func (a *App) buildTray() error {
 	return ni.SetVisible(true)
 }
 
-// showManager 显示管理窗口并置于最前。
+// 主窗口页签的顺序，与 buildWindow 里 Pages 的顺序一致。
+const (
+	tabAlarms = iota
+	tabCountdown
+	tabHistory
+	tabClipDecode
+	tabQR
+	tabPorts
+	tabSettings
+)
+
+// showManager 显示主窗口并置于最前，停在上次看的页签，并刷新这个页签的内容。
 func (a *App) showManager() {
 	a.model.refresh()
 	a.mw.SetVisible(true)
@@ -381,6 +457,48 @@ func (a *App) showManager() {
 		win.ShowWindow(hwnd, win.SW_RESTORE)
 	}
 	win.SetForegroundWindow(hwnd)
+	a.onTabChanged()
+}
+
+// showTab 显示主窗口并切到第 i 个页签，托盘菜单与截图结果都从这里进入各个工具。
+func (a *App) showTab(i int) {
+	if a.tabs != nil && a.tabs.CurrentIndex() != i {
+		// 窗口隐藏时切页签不会刷新内容（见 onTabChanged），由下面的 showManager 统一刷新一次。
+		_ = a.tabs.SetCurrentIndex(i)
+	}
+	a.showManager()
+}
+
+// onTabChanged 在切换页签或显示主窗口时刷新当前页签：端口表、历史列表要重新读，倒计时开始每秒刷新剩余时间。
+// 窗口隐藏时什么也不做。
+func (a *App) onTabChanged() {
+	if a.tabs == nil || !a.mw.Visible() {
+		return
+	}
+	switch a.tabs.CurrentIndex() {
+	case tabCountdown:
+		a.cdPage.reload()
+	case tabHistory:
+		a.histPage.refresh()
+	case tabQR:
+		a.qrPage.activate()
+	case tabPorts:
+		a.portsPage.refresh()
+	}
+}
+
+// onTab 判断主窗口是否正显示在第 i 个页签上。
+func (a *App) onTab(i int) bool {
+	return a.tabs != nil && a.mw.Visible() && a.tabs.CurrentIndex() == i
+}
+
+// quitFromTray 响应托盘菜单的「退出」：还有倒计时没到点时先确认，它们只在内存里，退出就没了。
+func (a *App) quitFromTray() {
+	if n := len(a.countdowns.items); n > 0 &&
+		!confirmBox(a.mw, fmt.Sprintf("还有 %d 个倒计时没到点，退出后不会再提醒。确定退出吗？", n)) {
+		return
+	}
+	a.quit()
 }
 
 // quit 退出程序。
@@ -388,6 +506,9 @@ func (a *App) quit() {
 	a.quitting.Store(true)
 	if a.sched != nil {
 		a.sched.Stop()
+	}
+	if a.countdownTimer != nil {
+		a.countdownTimer.Stop()
 	}
 	a.pending.Clear()
 	a.toasts.CloseAll()
@@ -526,6 +647,12 @@ func (a *App) prunePending() {
 			alive[item.ID] = true
 		}
 	}
+	// 倒计时不在闹钟列表里，它的待确认记录一直留到用户点掉为止。
+	for _, id := range a.pending.IDs() {
+		if isCountdownID(id) {
+			alive[id] = true
+		}
+	}
 	a.pending.Retain(alive)
 	a.updateTrayTip()
 }
@@ -623,14 +750,21 @@ func (a *App) nagStep() {
 	a.updateTrayTip()
 }
 
-// updateTrayTip 把待确认的提醒条数反映到托盘图标的悬停提示上。
+// updateTrayTip 把待确认的提醒条数与最近一个倒计时反映到托盘图标的悬停提示上。
 func (a *App) updateTrayTip() {
 	if a.ni == nil {
 		return
 	}
-	tip := appName
+	var parts []string
 	if n := a.pending.Len(); n > 0 {
-		tip = fmt.Sprintf("%s（%d 条提醒待确认）", appName, n)
+		parts = append(parts, fmt.Sprintf("%d 条提醒待确认", n))
+	}
+	if c, ok := a.countdowns.next(); ok {
+		parts = append(parts, "倒计时 "+c.due.Format("15:04")+" 到点")
+	}
+	tip := appName
+	if len(parts) > 0 {
+		tip += "（" + strings.Join(parts, "，") + "）"
 	}
 	a.ni.SetToolTip(tip)
 }

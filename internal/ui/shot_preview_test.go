@@ -95,6 +95,11 @@ func renderShotPreview(scale float64, mode paletteMode, path string) error {
 		{tool: toolMosaic, area: true, blur: true, pts: []image.Point{pt(260, 340), pt(480, 400)}},
 		{tool: toolMosaic, area: true, pts: []image.Point{pt(520, 350), pt(700, 400)}},
 		{tool: toolText, color: shotColors[0], level: 1, pts: []image.Point{pt(40, 340)}, text: "文字标注 Text 123\n第二行"},
+		// 序号：三档大小，白、黄底用深色字，两位数也要放得下。
+		{tool: toolNumber, color: shotColors[0], level: 1, pts: []image.Point{pt(620, 60)}, text: "1"},
+		{tool: toolNumber, color: shotColors[1], level: 0, pts: []image.Point{pt(680, 60)}, text: "2"},
+		{tool: toolNumber, color: shotColors[4], level: 2, pts: []image.Point{pt(750, 60)}, text: "3"},
+		{tool: toolNumber, color: shotColors[3], level: 2, pts: []image.Point{pt(825, 60)}, text: "12"},
 	}
 	r := annotRenderer{hdc: c.dc, scale: scale, mosaic: mosCanvas.dc, blur: blurCanvas.dc}
 	r.draw(annots)

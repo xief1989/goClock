@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"math"
+	"unicode/utf8"
 
 	"github.com/lxn/walk"
 	"github.com/lxn/win"
@@ -18,11 +19,14 @@ const (
 	btnPen
 	btnMosaic
 	btnText
+	btnNumber
 	btnUndo
 	btnOCR
 	btnTranslate
+	btnQR
 	btnLong
 	btnRecord
+	btnGIF
 	btnPin
 	btnSave
 	btnCancel
@@ -45,11 +49,14 @@ var barItems = []barItem{
 	{btnPen, "画笔", false},
 	{btnMosaic, "马赛克 / 模糊", false},
 	{btnText, "文字", false},
+	{btnNumber, "序号  点一下放一个 ①②③", false},
 	{btnUndo, "撤销  Ctrl+Z", true},
 	{btnOCR, "识别文字", true},
 	{btnTranslate, "翻译", false},
+	{btnQR, "识别二维码 / 条码", false},
 	{btnLong, "长截图", true},
-	{btnRecord, "录屏", false},
+	{btnRecord, "录屏（MP4）", false},
+	{btnGIF, "录 GIF", false},
 	{btnPin, "钉在桌面", false},
 	{btnSave, "保存  Ctrl+S", false},
 	{btnCancel, "退出  Esc", true},
@@ -71,6 +78,8 @@ func (b shotButton) tool() shotTool {
 		return toolMosaic
 	case btnText:
 		return toolText
+	case btnNumber:
+		return toolNumber
 	}
 	return toolNone
 }
@@ -366,11 +375,16 @@ func drawToolbar(hdc win.HDC, l *toolbarLayout, st toolbarState, scale float64) 
 	}
 	g.Close()
 
-	// 「识别文字」「翻译」的图标里有汉字，用 GDI 文字补画；必须在 GDI+ 画完、关掉之后再画。
+	// 「识别文字」「翻译」等图标是文字，用 GDI 补画；必须在 GDI+ 画完、关掉之后再画。
+	// 「GIF」这种多个字母的放不进图标框，用整个按钮的宽度来画。
 	glyphFont := newFont(dip(12, scale), true)
 	for i, it := range barItems {
 		if glyph := iconGlyph(it.btn); glyph != "" {
-			drawText(hdc, glyph, iconBox(l.buttons[i], scale), glyphFont, colors[i], dtCenter|dtVCenter|dtSingleLine)
+			box := iconBox(l.buttons[i], scale)
+			if utf8.RuneCountInString(glyph) > 1 {
+				box = l.buttons[i]
+			}
+			drawText(hdc, glyph, box, glyphFont, colors[i], dtCenter|dtVCenter|dtSingleLine)
 		}
 	}
 	win.DeleteObject(win.HGDIOBJ(glyphFont))
@@ -387,6 +401,12 @@ func iconGlyph(b shotButton) string {
 		return "文"
 	case btnTranslate:
 		return "译"
+	case btnQR:
+		return "码"
+	case btnGIF:
+		return "GIF"
+	case btnNumber:
+		return "1"
 	}
 	return ""
 }
@@ -515,6 +535,9 @@ func drawIcon(g *gpGraphics, b shotButton, box image.Rectangle, c walk.Color, sc
 	case btnText:
 		g.drawPolyline(c, 255, w*1.2, []image.Point{pt(3, 3.5), pt(15, 3.5)})
 		g.drawPolyline(c, 255, w*1.2, []image.Point{pt(9, 3.5), pt(9, 15.5)})
+	case btnNumber:
+		// 圆圈在这里画，里面的「1」由 iconGlyph 用文字补上。
+		g.drawEllipse(c, w, image.Rectangle{Min: pt(1, 1), Max: pt(17, 17)})
 	case btnUndo:
 		// 逆时针的回退箭头：一段从左侧绕过顶部到右下的弧线，左端带箭头。
 		var pts []image.Point

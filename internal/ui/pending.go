@@ -96,6 +96,15 @@ func (q *reminderQueue) Retain(alive map[string]bool) {
 	}
 }
 
+// IDs 返回队列里所有提醒的标识，顺序不固定。
+func (q *reminderQueue) IDs() []string {
+	ids := make([]string, 0, len(q.items))
+	for id := range q.items {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // Len 返回等待确认的提醒条数。
 func (q *reminderQueue) Len() int {
 	return len(q.items)

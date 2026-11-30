@@ -2,10 +2,11 @@
 
 English | [简体中文](README.md)
 
-A small helper that lives in the Windows tray. It currently does two things:
+A small helper that lives in the Windows tray. It currently does three things:
 
-- **Desktop reminders** — when a reminder is due, a card slides into the bottom-right corner of the screen and closes itself after 15 seconds. It **never makes a sound**.
-- **Screenshots** — modelled on WeChat's screenshot tool: select, annotate, pin, pick colours, **scrolling capture** (long screenshots stitched while you scroll), **text recognition**, **translation** and **screen recording**.
+- **Desktop reminders** — when a reminder is due, a card slides into the bottom-right corner of the screen and closes itself after 15 seconds. It **never makes a sound**. A **countdown** is one click away in the tray menu.
+- **Screenshots** — modelled on WeChat's screenshot tool: select, annotate (including numbered markers), pin, pick colours, **scrolling capture** (long screenshots stitched while you scroll), **text recognition**, **QR / barcode reading**, **translation**, **screen recording to MP4 or GIF**, and a **screenshot history** to get the last shot back.
+- **Developer tools** — **clipboard decoder** (JWT, timestamps, JSON, Base64), **QR code generator** (turns your local dev server address into a code your phone can scan) and **port usage** (who is listening, end the process).
 
 > Note: the application's user interface is in Chinese. This document describes it in English, but the buttons and labels you will see on screen are Chinese.
 
@@ -22,13 +23,14 @@ A small helper that lives in the Windows tray. It currently does two things:
 - **Recurrence** — once / daily / weekdays / weekly (any set of weekdays) / monthly (any set of dates, including the last day of the month) / yearly / every N minutes.
 - **Run at login** — written to the current user's registry, no administrator rights needed.
 - **Single instance** — launching it again wakes the running instance's window instead of adding a second tray icon.
+- **Countdown reminders** — the 倒计时 ("countdown") tab in the main window, or tray menu → 倒计时提醒 ("countdown") → e.g. "in 10 minutes"; no alarm to set up. A custom length and message are available too.
 
 ### Screenshots
 
 - **Global hotkey** — `Ctrl+Alt+A` by default, changeable on the 截图设置 ("screenshot settings") tab. If another program already owns it, the tray tells you.
 - **Freeze and detect** — the whole desktop (all monitors) freezes the moment you press the hotkey. Hovering highlights the window or control underneath; a single click selects it.
 - **Select and fine-tune** — drag out a region, resize it with eight handles, drag inside it to move it, nudge it 1 pixel with the arrow keys (10 with Shift).
-- **Annotate** — rectangle, ellipse, arrow, pen and text (IME input works), 6 colours × 3 sizes, `Ctrl+Z` to undo.
+- **Annotate** — rectangle, ellipse, arrow, pen, text (IME input works) and numbered markers (click to drop ①②③ for step-by-step instructions), 6 colours × 3 sizes, `Ctrl+Z` to undo.
 - **Redact** — mosaic or blur, either brushed on or applied to a dragged rectangle.
 - **Magnifier and colour picker** — a zoomed view next to the cursor shows the pixel grid, coordinates and colour; press `C` to copy `#RRGGBB`.
 - **Output** — double-click or `Enter` copies to the clipboard (a PNG flavour is included, so Office and browsers paste it losslessly); `Ctrl+S` saves to a file; optionally save automatically every time.
@@ -36,15 +38,23 @@ A small helper that lives in the Windows tray. It currently does two things:
 - **Scrolling capture** — scroll inside the region and the frames are stitched as you go, or let the program scroll for you. Sticky headers, fixed input bars, fixed sidebars and scrollbars are all handled.
 - **Text recognition** — reads the text in a selection (or a pinned image, or a long screenshot) offline, using PaddleOCR (PP-OCRv5) by default or Windows' built-in OCR; like WeChat, you **select text directly on the image** to copy or translate it.
 - **Translation** — recognised text, or anything you paste, goes to Google Translate. By default Chinese becomes English and everything else becomes Chinese.
-- **Screen recording** — records the selection to MP4 (H.264, no audio), with pause; frame rate and whether to draw the pointer are configurable.
+- **QR / barcode reading** — QR codes (several in one image), Data Matrix, Aztec and the common 1D codes (Code 128 / 39 / 93, EAN, UPC, ITF, Codabar), read offline.
+- **Screen recording** — records the selection to MP4 (H.264, no audio), with pause; frame rate and whether to draw the pointer are configurable. It can also record a **GIF**, which is copied to the clipboard when done so you can paste it straight into a chat or a work item.
+- **Screenshot history** — every screenshot is kept locally, latest 50 only. The 截图历史 ("screenshot history") tab lists them with a preview to pin, copy or save; the tray menu pins or copies the previous one in one click.
+
+### Developer tools
+
+- **Clipboard decoder** — copy something, then tray menu → 剪贴板解析 ("clipboard decoder"), or paste it on that tab in the main window. It detects and decodes JWTs (payload and expiry), timestamps (to local time; a date without a zone is converted both as UTC and as local time, handy when the database stores UTC), JSON (pretty-printed, escaped JSON included) and Base64. Nothing leaves the machine.
+- **QR code generator** — turns a URL or any text into a QR code. `localhost` / `127.0.0.1` are replaced with the machine's LAN IP so a phone can open the page you are developing; if the port only listens on loopback it tells you to start Vite with `--host`.
+- **Port usage** — lists every listening port with its process, filter by port or process name, end the process, open its folder, or make a QR code for that port.
 
 ## Usage
 
-Run `GoClock.exe`. The first launch opens the management window and writes one sample reminder; every launch after that goes straight to the tray.
+Run `GoClock.exe`. The first launch opens the main window and writes one sample reminder; every launch after that goes straight to the tray.
 
 | Task | How |
 |---|---|
-| Open the management window | Left-click the tray icon, or run `GoClock.exe` again |
+| Open the main window | Left-click the tray icon, or run `GoClock.exe` again; countdown, screenshot history, clipboard decoder, QR code and port usage are all tabs in it |
 | Add / edit / delete | Buttons along the top; double-clicking a row also opens the editor |
 | Enable or disable a reminder | Tick the checkbox in the leftmost column |
 | Preview a toast | Select a row and click 预览弹窗 ("preview toast") |
@@ -53,9 +63,14 @@ Run `GoClock.exe`. The first launch opens the management window and writes one s
 | See how many are unacknowledged | Hover the tray icon; the tooltip counts them |
 | Take a screenshot | Press the screenshot hotkey (`Ctrl+Alt+A` by default), or tray context menu → 截图 ("screenshot") |
 | Translate some text | Copy it, then tray context menu → 文本翻译 ("translate text"); the clipboard text is translated straight away |
+| Start a countdown | Main window → 倒计时 ("countdown") tab: a preset or a custom length and message, running countdowns listed below with cancel; the tray menu → 倒计时提醒 starts one directly too |
+| Get the last screenshot back | Main window → 截图历史 ("screenshot history") tab, or tray context menu → 截图历史 → pin / copy the previous one, or open the history folder |
+| Decode a JWT, timestamp, JSON or Base64 | Copy it, then tray context menu → 剪贴板解析 ("clipboard decoder"), which reads it straight in; or paste it on that tab in the main window |
+| Make a QR code | Main window → 二维码 ("QR code") tab; entering from tray context menu → 生成二维码 ("make QR code") uses the clipboard text |
+| Find out who holds a port | Main window → 端口占用 ("port usage") tab (the tray menu item goes straight there), type the port number to filter |
 | Stop a recording | 完成 ("done") on the control bar, or tray context menu → 停止录屏并保存 ("stop recording and save") |
 | Change the hotkey, save folder, recording or translation options | Management window → 截图设置 ("screenshot settings") tab |
-| Quit | Tray context menu → 退出 ("quit"). Closing the management window only hides it |
+| Quit | Tray context menu → 退出 ("quit"). Closing the main window only hides it |
 
 ### Screenshot controls
 
@@ -65,9 +80,11 @@ Run `GoClock.exe`. The first launch opens the management window and writes one s
 | Free selection | Just drag; afterwards drag the border or handles to resize, or drag inside to move |
 | Start over | Drag outside the selection (before annotating), or right-click to drop the selection |
 | Annotate | Pick a tool on the toolbar and drag inside the selection; the row below sets size and colour |
+| Numbered markers | Pick the ① tool and click inside the selection: 1, 2, 3…; drag to reposition, undo rolls the number back |
 | Redact | Pick the mosaic tool; the row below chooses brush / rectangle and mosaic / blur |
 | Recognise / translate text | 文 opens the text picker: drag across the image to select text (double-click selects a segment, Shift+click extends, Ctrl+A selects all), then copy or translate the selection; 全文 ("full text") opens all the text for editing. 译 translates all the text straight away |
-| Record the screen | The red camera button on the toolbar starts recording the selection |
+| Read a QR code / barcode | 码 on the toolbar; the result shows on the right of the 二维码 ("QR code") tab, where it can be copied and a web link opened |
+| Record the screen | The red camera button records MP4; the GIF button records an animated GIF |
 | Type text | With the text tool, click inside the selection; `Enter` for a new line, `Ctrl+Enter` or click elsewhere to finish, `Esc` to discard |
 | Copy to clipboard | Double-click the selection, `Enter`, `Ctrl+C`, or the ✓ button |
 | Save to a file | `Ctrl+S`, or the save button |
@@ -109,6 +126,7 @@ Notes:
 - Encoding uses Windows' own Media Foundation H.264 encoder (hardware-accelerated when the GPU offers it); nothing extra to install.
 - The frame and the control bar never appear in the video. The screenshot hotkey is ignored, with a notice, while recording.
 - An odd width or height is trimmed by one pixel (an H.264 requirement). This version records no audio.
+- **GIF** — 10 frames per second; each frame stores only the area that changed, so a still screen costs almost nothing, and each frame gets its own 256-colour palette, which keeps UI content essentially lossless. The file is saved as `GoClock_date_time.gif` and copied to the clipboard as a file, ready to paste into a chat or a work item. A large, constantly changing region makes a big GIF — record MP4 for anything long.
 
 ### Recurrence in detail
 
@@ -142,7 +160,9 @@ Reminders are stored in `%APPDATA%\GoClock\alarms.json` as readable JSON. You ca
 
 If the program exits unexpectedly, the stack trace is written to `crash.log` in the same folder; a panic caught during text recognition or translation is logged there too while the program keeps running. Each launch appends a line with the start time and PID, and the file is cleared on the next launch once it exceeds 1 MB. Attach it when reporting a crash.
 
-Screenshots and recordings are saved to `Pictures\GoClock` by default, with names like `GoClock_20261104_153012.png` / `.mp4`.
+Screenshots and recordings are saved to `Pictures\GoClock` by default, with names like `GoClock_20261104_153012.png` / `.mp4` / `.gif`.
+
+The screenshot history lives in `%LOCALAPPDATA%\GoClock\history` (local only, never roamed) and keeps the latest 50. Unticking 保留截图历史 ("keep screenshot history") on the settings tab stops it, and asks whether to delete what is already there.
 
 ## Building
 
@@ -181,7 +201,8 @@ internal/
     screen.go              physical-pixel screen capture, multi-monitor and DPI, monitor info
     windows.go             window / control enumeration for hover detection (unit-tested)
     stitch.go              scrolling-capture stitching (unit-tested)
-    clipboard.go           images to the clipboard (CF_DIB + PNG)
+    clipboard.go           images to the clipboard (CF_DIB + PNG), and files as a file copy
+    history.go             screenshot history: millisecond-named files, keeps the latest few (unit-tested)
     save.go                PNG saving and file naming
     cursor.go              draws the mouse pointer into recorded frames
   ocr/                     text recognition (unit-tested)
@@ -192,13 +213,20 @@ internal/
     tiles.go               tiling and upscaling for Windows OCR
   translate/               Google Translate: free endpoint and official API (unit-tested)
   httpx/                   HTTP client using the configured or system proxy (unit-tested)
-  record/                  Media Foundation H.264 / MP4 encoder and the recorder (unit-tested)
+  record/                  the recorder: Media Foundation H.264 / MP4 encoding and a streaming GIF encoder (unit-tested)
+  decode/                  clipboard decoder: JWT, timestamps and dates, JSON, Base64 (unit-tested)
+  barcode/                 QR / barcode reading and QR generation on top of the pure-Go gozxing (unit-tested)
+  netstat/                 port usage: iphlpapi port tables, process paths, ending processes (unit-tested)
   ui/
-    app.go                 tray, management window, event wiring
+    app.go                 tray, main window and its tabs, event wiring
     manager.go             table model behind the reminder list
     editor.go              add / edit dialog
     toast.go               the bottom-right toast (the whole card is custom-drawn)
     pending.go             queue of reminders awaiting acknowledgement (unit-tested)
+    countdown.go           countdown reminders: tray submenu, the countdown tab, wall-clock due check (unit-tested)
+    clipdecode.go          the clipboard decoder tab
+    qrcode.go              the QR code tab: generating (localhost → LAN IP) and screenshot results (unit-tested)
+    ports.go               the port usage tab
     settings_page.go       the screenshot settings tab
     shot.go                screenshot wiring: start, handle results, manage pins and scrolling capture
     shot_overlay.go        full-screen overlay: detection, selection, annotation input, magnifier
@@ -212,6 +240,7 @@ internal/
     shot_text.go           text and translation window (full text, translation)
     ocr_engine.go          on-demand download, caching, idle release and Windows OCR fallback for the high-accuracy engine
     shot_record.go         recording session: red frame and control bar
+    shot_history.go        screenshot history: saving, tray submenu, the history tab's list and preview (unit-tested)
     win32wnd.go            helpers for native Win32 windows and GDI
     gdiplus.go             minimal GDI+ binding (anti-aliased annotations)
 tools/genicon/             small tool that writes assets\icon.ico

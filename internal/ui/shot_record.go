@@ -47,6 +47,9 @@ type recordSession struct {
 	font     win.HFONT
 	boldFont win.HFONT
 	hoverBtn int
+	// pressBtn 是鼠标按下时所在的按钮，-1 表示不是在按钮上按下的。
+	// 截图工具栏在鼠标按下时就收起，控制条随即出现在原处，紧接着的松开不能算成点了控制条上的按钮。
+	pressBtn int
 	blink    bool
 	ending   bool
 	// onEnd 在录制结束、文件写完之后（界面线程上）调用；saved 为 false 表示用户放弃了。
@@ -63,7 +66,7 @@ func newRecordSession(opts record.Options, host walk.Form, onEnd func(path strin
 	}
 	r := rec.Rect()
 	mon := capture.MonitorAt(r.Min.Add(image.Pt(r.Dx()/2, r.Dy()/2)))
-	s := &recordSession{rec: rec, scale: float64(mon.DPI) / 96, hoverBtn: -1, onEnd: onEnd, host: host}
+	s := &recordSession{rec: rec, scale: float64(mon.DPI) / 96, hoverBtn: -1, pressBtn: -1, onEnd: onEnd, host: host}
 	s.font = newFont(dip(12, s.scale), false)
 	s.boldFont = newFont(dip(14, s.scale), true)
 
@@ -197,8 +200,22 @@ func (s *recordSession) handleMessage(hwnd win.HWND, msg uint32, wParam, lParam 
 			win.SetCursor(loadCursor(idcHand))
 			return 1, true
 		}
+	case win.WM_LBUTTONDOWN:
+		// 在按钮上按下时捕获鼠标：拖出面板再松开也会收到 WM_LBUTTONUP，记录不会残留。
+		if s.pressBtn = s.buttonAt(pointFromLParam(lParam)); s.pressBtn >= 0 {
+			win.SetCapture(hwnd)
+		}
+		return 0, true
 	case win.WM_LBUTTONUP:
-		s.click(s.buttonAt(pointFromLParam(lParam)))
+		// 先清掉记录、释放捕获再执行点击：点击可能直接销毁面板。
+		pressed := s.pressBtn
+		s.pressBtn = -1
+		if pressed >= 0 {
+			win.ReleaseCapture()
+		}
+		if b := s.buttonAt(pointFromLParam(lParam)); b >= 0 && b == pressed {
+			s.click(b)
+		}
 		return 0, true
 	case win.WM_DESTROY:
 		s.panel = 0

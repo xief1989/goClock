@@ -22,6 +22,7 @@ const (
 	toolPen
 	toolMosaic
 	toolText
+	toolNumber
 )
 
 // shotColors 是标注可选的颜色，第一个是默认色。
@@ -39,6 +40,8 @@ var (
 	strokeWidths = [3]float64{2, 4, 6}
 	mosaicWidths = [3]int{16, 28, 44}
 	textSizes    = [3]int{16, 22, 30}
+	// numberSizes 是序号圆圈的直径。
+	numberSizes = [3]int{22, 28, 36}
 )
 
 // mosaicBlock 是马赛克方块的边长（96 DPI 下的像素）。
@@ -53,8 +56,9 @@ type annotation struct {
 	color walk.Color
 	// level 是粗细档位，0~2。
 	level int
-	// pts：矩形、椭圆、箭头与框选打码是起点和终点两个点；画笔与涂抹打码是整条轨迹；文字是左上角一个点。
-	pts  []image.Point
+	// pts：矩形、椭圆、箭头与框选打码是起点和终点两个点；画笔与涂抹打码是整条轨迹；文字是左上角一个点；序号是圆心一个点。
+	pts []image.Point
+	// text 是文字标注的内容，或序号标注的数字。
 	text string
 	// blur 与 area 只对打码有效：blur 表示用模糊而不是马赛克，area 表示框选一块区域而不是画笔涂抹。
 	blur bool
@@ -118,6 +122,14 @@ func (r *annotRenderer) draw(list []*annotation) {
 		case toolText:
 			g.Close()
 			r.drawTextAnnot(a)
+			g = newGraphics(r.hdc)
+		case toolNumber:
+			// 圆用 GDI+ 画（边缘平滑），数字用 GDI 画，同样要先结束 GDI+ 的批处理。
+			if g != nil {
+				g.fillEllipse(a.color, a.numberCircle(r.scale).Sub(r.off))
+				g.Close()
+			}
+			r.drawNumberText(a)
 			g = newGraphics(r.hdc)
 		default:
 			if g != nil {
@@ -218,6 +230,32 @@ func (r *annotRenderer) drawTextAnnot(a *annotation) {
 	drawText(r.hdc, a.text, image.Rectangle{Min: p, Max: p.Add(size)}, font, a.color, 0)
 }
 
+// numberCircle 返回序号圆圈在遮罩坐标中的外接正方形。
+func (a *annotation) numberCircle(scale float64) image.Rectangle {
+	d := dip(numberSizes[a.level], scale)
+	c := a.pts[0]
+	return image.Rect(c.X-d/2, c.Y-d/2, c.X-d/2+d, c.Y-d/2+d)
+}
+
+// drawNumberText 在序号圆圈正中画数字：浅色底（白、黄）用深色字，其余用白字。
+func (r *annotRenderer) drawNumberText(a *annotation) {
+	font := newFont(dip(numberSizes[a.level], r.scale)*3/5, true)
+	if font == 0 {
+		return
+	}
+	defer win.DeleteObject(win.HGDIOBJ(font))
+	fg := walk.RGB(0xFF, 0xFF, 0xFF)
+	if luminance(a.color) > 170 {
+		fg = walk.RGB(0x1F, 0x29, 0x37)
+	}
+	drawText(r.hdc, a.text, a.numberCircle(r.scale).Sub(r.off), font, fg, dtCenter|dtVCenter|dtSingleLine)
+}
+
+// luminance 返回颜色的近似亮度（0~255）。
+func luminance(c walk.Color) int {
+	return (299*int(c.R()) + 587*int(c.G()) + 114*int(c.B())) / 1000
+}
+
 // bounds 返回标注在遮罩坐标中占据的范围（含线宽），用于局部重绘。
 func (a *annotation) bounds(scale float64) image.Rectangle {
 	if len(a.pts) == 0 {
@@ -235,6 +273,8 @@ func (a *annotation) bounds(scale float64) image.Rectangle {
 		}
 		r = image.Rect(0, 0, (longest+2)*px, (len(lines)+1)*px*3/2).Add(a.pts[0])
 		return r
+	case toolNumber:
+		return a.numberCircle(scale).Inset(-2)
 	default:
 		r = image.Rectangle{Min: a.pts[0], Max: a.pts[0].Add(image.Pt(1, 1))}
 		for _, p := range a.pts[1:] {

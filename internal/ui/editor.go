@@ -48,14 +48,16 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 	var acceptBtn, cancelBtn *walk.PushButton
 
 	dialog := dcl.Dialog{
-		AssignTo:      &e.dlg,
-		Title:         title,
-		Icon:          iconProperty(),
-		Font:          dcl.Font{Family: uiFontFamily, PointSize: 9},
+		AssignTo: &e.dlg,
+		Title:    title,
+		Icon:     iconProperty(),
+		Font:     dcl.Font{Family: uiFontFamily, PointSize: 9},
+		// walk 对话框的客户区背景默认为空，标签的 TextColor 会被系统默认色盖掉；给个与默认一致的底色，灰色提示字才生效。
+		Background:    dcl.SystemColorBrush{Color: walk.SysColorBtnFace},
 		DefaultButton: &acceptBtn,
 		CancelButton:  &cancelBtn,
-		MinSize:       dcl.Size{Width: 430, Height: 400},
-		Size:          dcl.Size{Width: 430, Height: 400},
+		MinSize:       dcl.Size{Width: 430, Height: 440},
+		Size:          dcl.Size{Width: 430, Height: 440},
 		Layout:        dcl.VBox{Margins: dcl.Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 8},
 		Children: []dcl.Widget{
 			formRow("提醒标题", dcl.LineEdit{
@@ -69,29 +71,32 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 				VScroll:  true,
 				MinSize:  dcl.Size{Height: 72},
 			}),
-			formRow("循环方式", dcl.ComboBox{
+			formRow("循环方式", leftAligned(dcl.ComboBox{
 				AssignTo:              &e.repeatCombo,
 				Model:                 repeatNames(),
 				CurrentIndex:          repeatIndex(a.Repeat),
+				MinSize:               dcl.Size{Width: 200},
 				OnCurrentIndexChanged: func() { e.syncVisibility() },
-			}),
+			})),
 
 			// 以下几行按循环方式动态显示。
-			formRowAssign(&e.dateRow, "提醒日期", dcl.DateEdit{
+			formRowAssign(&e.dateRow, "提醒日期", leftAligned(dcl.DateEdit{
 				AssignTo: &e.dateEdit,
 				Format:   "yyyy-MM-dd",
+				MinSize:  dcl.Size{Width: 140},
 				MaxSize:  dcl.Size{Width: 140},
-			}),
+			})),
 			formRowAssign(&e.weekRow, "星期", weekdayChecks(&e.weekChecks, a)),
-			formRowAssign(&e.monthRow, "月份", dcl.NumberEdit{
+			formRowAssign(&e.monthRow, "月份", leftAligned(dcl.NumberEdit{
 				AssignTo:           &e.monthEdit,
 				Decimals:           0,
 				MinValue:           1,
 				MaxValue:           12,
 				Suffix:             " 月",
 				SpinButtonsVisible: true,
+				MinSize:            dcl.Size{Width: 90},
 				MaxSize:            dcl.Size{Width: 90},
-			}),
+			})),
 			formRowAssign(&e.daysRow, "日期号", dcl.Composite{
 				Layout: dcl.HBox{MarginsZero: true, Spacing: 8},
 				Children: []dcl.Widget{
@@ -116,6 +121,7 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 						MaxValue:           1440,
 						Suffix:             " 分钟",
 						SpinButtonsVisible: true,
+						MinSize:            dcl.Size{Width: 110},
 						MaxSize:            dcl.Size{Width: 110},
 					},
 					dcl.Label{
@@ -134,6 +140,7 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 						MinValue:           0,
 						MaxValue:           23,
 						SpinButtonsVisible: true,
+						MinSize:            dcl.Size{Width: 72},
 						MaxSize:            dcl.Size{Width: 72},
 					},
 					dcl.Label{Text: "时"},
@@ -143,6 +150,7 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 						MinValue:           0,
 						MaxValue:           59,
 						SpinButtonsVisible: true,
+						MinSize:            dcl.Size{Width: 72},
 						MaxSize:            dcl.Size{Width: 72},
 					},
 					dcl.Label{Text: "分"},
@@ -150,16 +158,16 @@ func RunAlarmEditor(owner walk.Form, a *alarm.Alarm, title string) bool {
 				},
 			}),
 
-			dcl.CheckBox{
+			leftRow(dcl.CheckBox{
 				AssignTo: &e.ackCheck,
 				Text:     fmt.Sprintf("必须手动关闭：没点掉的话，每隔 %d 分钟再提醒一次", int(nagInterval.Minutes())),
 				Checked:  a.RequireAck,
-			},
-			dcl.CheckBox{
+			}),
+			leftRow(dcl.CheckBox{
 				AssignTo: &e.enabledCheck,
 				Text:     "启用这条提醒",
 				Checked:  a.Enabled,
-			},
+			}),
 			dcl.VSpacer{},
 			dcl.Composite{
 				Layout: dcl.HBox{MarginsZero: true, Spacing: 8},
@@ -212,6 +220,14 @@ func formRowAssign(assignTo **walk.Composite, label string, child dcl.Widget) dc
 			},
 			child,
 		},
+	}
+}
+
+// leftAligned 让固定宽度的控件贴着左边摆放：一行里只有它时，walk 会把多出来的空间塞在标签和它之间，看起来像右对齐。
+func leftAligned(child dcl.Widget) dcl.Widget {
+	return dcl.Composite{
+		Layout:   dcl.HBox{MarginsZero: true, Spacing: 8},
+		Children: []dcl.Widget{child, dcl.HSpacer{}},
 	}
 }
 

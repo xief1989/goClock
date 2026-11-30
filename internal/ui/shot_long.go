@@ -83,7 +83,9 @@ type longShot struct {
 	failRuns    int
 	escDown     bool
 
-	hoverBtn  int
+	hoverBtn int
+	// pressBtn 是鼠标按下时所在的按钮，-1 表示不是在按钮上按下的：只有在同一个按钮上按下并松开才算点击。
+	pressBtn  int
 	titleFont win.HFONT
 	font      win.HFONT
 	done      bool
@@ -105,6 +107,7 @@ func newLongShot(rect image.Rectangle, onDone func(img *image.RGBA)) (*longShot,
 		hint:     longHintIdle,
 		notches:  2,
 		hoverBtn: -1,
+		pressBtn: -1,
 	}
 	l.titleFont = newFont(dip(15, l.scale), true)
 	l.font = newFont(dip(12, l.scale), false)
@@ -250,8 +253,22 @@ func (l *longShot) handleMessage(hwnd win.HWND, msg uint32, wParam, lParam uintp
 			win.SetCursor(loadCursor(idcHand))
 			return 1, true
 		}
+	case win.WM_LBUTTONDOWN:
+		// 在按钮上按下时捕获鼠标：拖出面板再松开也会收到 WM_LBUTTONUP，记录不会残留。
+		if l.pressBtn = l.buttonAt(pointFromLParam(lParam)); l.pressBtn >= 0 {
+			win.SetCapture(hwnd)
+		}
+		return 0, true
 	case win.WM_LBUTTONUP:
-		l.click(l.buttonAt(pointFromLParam(lParam)))
+		// 先清掉记录、释放捕获再执行点击：点击可能直接销毁面板。
+		pressed := l.pressBtn
+		l.pressBtn = -1
+		if pressed >= 0 {
+			win.ReleaseCapture()
+		}
+		if b := l.buttonAt(pointFromLParam(lParam)); b >= 0 && b == pressed {
+			l.click(b)
+		}
 		return 0, true
 	case win.WM_DESTROY:
 		l.release()

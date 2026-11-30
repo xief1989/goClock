@@ -1,4 +1,4 @@
-// Package record 把屏幕上的一块区域录成 MP4（H.264，无声音）。
+// Package record 把屏幕上的一块区域录成 MP4（H.264，无声音）或 GIF 动图。
 //
 // 录制在一个独立的、锁定了系统线程的协程里进行：按帧率抓屏、画上鼠标指针、编码写入。
 // 时间戳按真实经过的时间打（暂停的时间扣掉），编码偶尔跟不上只会丢帧，视频不会变快变慢。
@@ -34,6 +34,8 @@ type Options struct {
 	Cursor bool
 	// Path 是输出文件路径，目录不存在时自动创建。
 	Path string
+	// GIF 表示录成 GIF 动图（帧率固定为 GIFFPS，忽略 FPS），否则录 MP4。
+	GIF bool
 }
 
 // Recorder 是一次进行中的录制。所有方法都可以在任意协程调用。
@@ -77,6 +79,9 @@ func Start(opts Options) (*Recorder, error) {
 	}
 	if opts.FPS < 1 || opts.FPS > 60 {
 		opts.FPS = 30
+	}
+	if opts.GIF {
+		opts.FPS = GIFFPS
 	}
 	if err := os.MkdirAll(filepath.Dir(opts.Path), 0o755); err != nil {
 		return nil, fmt.Errorf("创建目录失败：%w", err)
@@ -175,6 +180,22 @@ func (r *Recorder) run(ready chan<- error) {
 	})
 }
 
+// frameEncoder 把一帧帧画面写进文件：MP4 走 Media Foundation，GIF 走自己写的编码器。
+type frameEncoder interface {
+	// writeFrame 写入一帧；bgra 是自上而下的像素，时间单位是 100 纳秒。
+	writeFrame(bgra []byte, timestamp, duration int64) error
+	// finish 收尾并关闭文件。
+	finish() error
+}
+
+// newFrameEncoder 按录制格式创建编码器。
+func newFrameEncoder(o Options, w, h int) (frameEncoder, error) {
+	if o.GIF {
+		return newGIFEncoder(o.Path, w, h)
+	}
+	return newEncoder(o.Path, w, h, o.FPS, Bitrate(w, h, o.FPS))
+}
+
 // loop 创建抓取器与编码器，然后按帧率循环抓帧，直到收到停止信号。
 func (r *Recorder) loop(ready chan<- error) error {
 	o := r.opts
@@ -186,7 +207,7 @@ func (r *Recorder) loop(ready chan<- error) error {
 	}
 	defer grab.Close()
 
-	enc, err := newEncoder(o.Path, w, h, o.FPS, Bitrate(w, h, o.FPS))
+	enc, err := newFrameEncoder(o, w, h)
 	if err != nil {
 		os.Remove(o.Path)
 		err = fmt.Errorf("无法创建视频编码器：%w", err)
