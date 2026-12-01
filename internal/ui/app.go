@@ -521,6 +521,9 @@ func (a *App) quit() {
 		a.ni.Dispose()
 	}
 	a.mw.Close()
+	// walk 的消息循环只在处理完一条消息后才检查主窗口还在不在；托盘菜单的「退出」是在 GetMessage 内部执行的，
+	// 窗口全销毁后不会再有消息进来，循环就一直卡在 GetMessage 里，进程不退、单实例锁也不释放。投递退出消息让它返回。
+	walk.App().Exit(0)
 }
 
 // refreshLoop 定时刷新列表中的相对时间显示。
