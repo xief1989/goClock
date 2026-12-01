@@ -136,6 +136,15 @@ func (a *App) openHistoryFolder() {
 	_ = exec.Command("explorer.exe", dir).Start()
 }
 
+// historyDirText 返回「截图设置」页上显示的截图历史目录，定位不到时显示原因。
+func historyDirText() string {
+	dir, err := capture.HistoryDir()
+	if err != nil {
+		return err.Error()
+	}
+	return dir
+}
+
 // historyChanged 响应设置页的「保留截图历史」复选框；关掉时问一句要不要把已有的历史一起删掉。
 func (a *App) historyChanged() {
 	off := !a.historyCheck.Checked()

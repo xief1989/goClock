@@ -92,13 +92,27 @@ func (a *App) shotSettingsPage() dcl.TabPage {
 			}),
 			leftRow(dcl.CheckBox{
 				AssignTo:         &a.autoSaveCheck,
-				Text:             "完成截图（复制到剪贴板）时，同时保存一份 PNG 到保存目录",
+				Text:             "完成截图（复制到剪贴板）时，同时存一份 PNG 到保存目录；录屏的 MP4 / GIF 总是存这里",
 				Checked:          a.settings.AutoSave,
 				OnCheckedChanged: a.autoSaveChanged,
 			}),
+			formRow("截图历史", dcl.Composite{
+				Layout: dcl.HBox{MarginsZero: true, Spacing: 8},
+				Children: []dcl.Widget{
+					dcl.LineEdit{
+						Text:     historyDirText(),
+						ReadOnly: true,
+					},
+					dcl.PushButton{
+						Text:      "打开",
+						MinSize:   dcl.Size{Width: 72},
+						OnClicked: a.openHistoryFolder,
+					},
+				},
+			}),
 			leftRow(dcl.CheckBox{
 				AssignTo:         &a.historyCheck,
-				Text:             fmt.Sprintf("保留最近 %d 张截图历史（只存在本机，托盘菜单「截图历史」里找回）", capture.HistoryKeep),
+				Text:             fmt.Sprintf("保留最近 %d 张截图历史：每次截图（含钉图、识别、码）都留一份，旧的自动删除", capture.HistoryKeep),
 				Checked:          !a.settings.ShotHistoryOff,
 				OnCheckedChanged: a.historyChanged,
 			}),

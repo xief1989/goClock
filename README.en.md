@@ -160,9 +160,9 @@ Reminders are stored in `%APPDATA%\GoClock\alarms.json` as readable JSON. You ca
 
 If the program exits unexpectedly, the stack trace is written to `crash.log` in the same folder; a panic caught during text recognition or translation is logged there too while the program keeps running. Each launch appends a line with the start time and PID, and the file is cleared on the next launch once it exceeds 1 MB. Attach it when reporting a crash.
 
-Screenshots and recordings are saved to `Pictures\GoClock` by default, with names like `GoClock_20261104_153012.png` / `.mp4` / `.gif`.
+The save folder (`Pictures\GoClock` by default, changeable on the 截图设置 tab) holds the files you mean to keep: MP4 / GIF recordings always go there; a screenshot is saved there as PNG only when you finish it (double-click, Enter or ✓, which copies it to the clipboard) with 同时保存 ("also save") ticked, and Ctrl+S "save as" defaults to it too. Names look like `GoClock_20261104_153012.png` / `.mp4` / `.gif`.
 
-The screenshot history lives in `%LOCALAPPDATA%\GoClock\history` (local only, never roamed) and keeps the latest 50. Unticking 保留截图历史 ("keep screenshot history") on the settings tab stops it, and asks whether to delete what is already there.
+The screenshot history is kept apart from the save folder, in `%LOCALAPPDATA%\GoClock\history` (local only, never roamed): every screenshot — pinned, recognised, translated or QR-scanned ones included — is stored there automatically, latest 50 only, older ones deleted. The 截图历史 row on the settings tab opens that folder directly; unticking 保留截图历史 ("keep screenshot history") stops it, and asks whether to delete what is already there.
 
 ## Building
 
